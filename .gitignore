@@ -1,0 +1,39 @@
+# Build, publish, and package output
+[Bb]in/
+[Oo]bj/
+artifacts/
+*.nupkg
+*.snupkg
+
+# IDE and user-specific files
+.vs/
+.vscode/
+.idea/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+
+# Local agent configuration and vendored helper skills
+.agents/
+
+# Test and coverage output
+TestResults/
+coverage/
+*.coverage
+*.coveragexml
+
+# Ad-hoc screenshots created at the repository root
+/*.png
+
+# Logs and operating-system metadata
+*.log
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# Local UI investigation artifacts. Public docs use an explicit image allowlist.
+docs/*.png
+docs/*.json
+!docs/settings-overview.png
+!docs/tray-menu.png

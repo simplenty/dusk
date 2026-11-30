@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Dusk.Agent/Dusk.Agent.csproj" />
+    <Project Path="src/Dusk.App/Dusk.App.csproj" />
+    <Project Path="src/Dusk.Core/Dusk.Core.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Dusk.Core.Tests/Dusk.Core.Tests.csproj" />
+  </Folder>
+</Solution>

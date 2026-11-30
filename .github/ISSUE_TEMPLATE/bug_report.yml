@@ -1,0 +1,79 @@
+name: Bug report
+description: Report a reproducible problem with Dusk
+title: '[Bug]: '
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Do not include credentials, precise personal coordinates, or full local paths.
+        For sensitive problems, use the private reporting link in SECURITY.md.
+
+  - type: input
+    id: version
+    attributes:
+      label: Dusk version
+      description: Shown in Windows Settings under Apps, or the version you built.
+      placeholder: '0.1.0'
+    validations:
+      required: true
+
+  - type: input
+    id: windows
+    attributes:
+      label: Windows version
+      description: Include edition, version, and architecture.
+      placeholder: 'Windows 11 24H2, x64'
+    validations:
+      required: true
+
+  - type: dropdown
+    id: install
+    attributes:
+      label: Installation method
+      options:
+        - Built and run from source
+        - Portable install script
+        - CI artifact
+        - Other
+    validations:
+      required: true
+
+  - type: textarea
+    id: mode
+    attributes:
+      label: Active configuration
+      description: Automatic/fixed mode, wallpaper format, and whether startup is enabled. Do not include exact coordinates.
+    validations:
+      required: false
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: List the smallest sequence that reliably reproduces the problem.
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true
+
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs or screenshots
+      description: Paste a redacted log excerpt or attach screenshots that help explain the issue.
+      render: text
+    validations:
+      required: false

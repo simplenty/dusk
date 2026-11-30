@@ -1,0 +1,78 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v7
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Restore dependencies
+        run: dotnet restore Dusk.slnx --locked-mode
+
+      - name: Build Release
+        run: dotnet build Dusk.slnx --configuration Release --no-restore -warnaserror
+
+      - name: Test core scheduling
+        run: dotnet test tests/Dusk.Core.Tests/Dusk.Core.Tests.csproj --configuration Release --no-build --no-restore
+
+      - name: Publish background agent
+        run: >-
+          dotnet publish src/Dusk.Agent/Dusk.Agent.csproj
+          --configuration Release
+          --runtime win-x64
+          --self-contained false
+          --output artifacts/publish/win-x64
+          --no-restore
+
+      - name: Publish WinUI UI
+        run: >-
+          dotnet publish src/Dusk.App/Dusk.App.csproj
+          --configuration Release
+          --runtime win-x64
+          --self-contained false
+          --output artifacts/publish/win-x64
+          --no-restore
+
+      - name: Verify portable file set
+        shell: pwsh
+        run: |
+          $required = @(
+            "Dusk.Agent.exe", "Dusk.Agent.dll", "Dusk.Agent.runtimeconfig.json",
+            "Dusk.App.exe", "Dusk.App.dll", "Dusk.App.runtimeconfig.json",
+            "Dusk.Core.dll", "App.xbf", "MainWindow.xbf", "Dusk.App.pri",
+            "Assets/app.ico", "LICENSE", "THIRD_PARTY_NOTICES.md"
+          )
+          foreach ($name in $required) {
+            if (-not (Test-Path -LiteralPath (Join-Path "artifacts/publish/win-x64" $name))) {
+              throw "Missing publish file: $name"
+            }
+          }
+          if (@(Get-ChildItem -Path "artifacts/publish/win-x64" -Recurse -Filter "*.pdb").Count -gt 0) {
+            throw "PDB files must not be shipped in the portable build."
+          }
+
+      - name: Upload portable build
+        uses: actions/upload-artifact@v7
+        with:
+          name: dusk-win-x64
+          path: artifacts/publish/win-x64/
+          if-no-files-found: error
+          retention-days: 7
