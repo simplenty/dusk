@@ -26,6 +26,88 @@
                 <Setter Property="VerticalAlignment" Value="Center" />
                 <Setter Property="HorizontalAlignment" Value="Left" />
             </Style>
+            <Style x:Key="CursorChoiceRadioStyle" TargetType="RadioButton">
+                <Setter Property="Width" Value="112" />
+                <Setter Property="Height" Value="112" />
+                <Setter Property="Padding" Value="0" />
+                <Setter Property="UseSystemFocusVisuals" Value="True" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="RadioButton">
+                            <Grid>
+                                <Border
+                                    x:Name="ChoiceBorder"
+                                    Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                                    BorderThickness="1"
+                                    CornerRadius="{ThemeResource ControlCornerRadius}">
+                                    <ContentPresenter
+                                        Content="{TemplateBinding Content}"
+                                        HorizontalContentAlignment="Center"
+                                        VerticalContentAlignment="Center"
+                                        Padding="8" />
+                                </Border>
+                                <VisualStateManager.VisualStateGroups>
+                                    <VisualStateGroup x:Name="CommonStates">
+                                        <VisualState x:Name="Normal" />
+                                        <VisualState x:Name="PointerOver">
+                                            <Storyboard>
+                                                <ObjectAnimationUsingKeyFrames
+                                                    Storyboard.TargetName="ChoiceBorder"
+                                                    Storyboard.TargetProperty="Background">
+                                                    <DiscreteObjectKeyFrame
+                                                        KeyTime="0"
+                                                        Value="{ThemeResource CardBackgroundFillColorSecondaryBrush}" />
+                                                </ObjectAnimationUsingKeyFrames>
+                                            </Storyboard>
+                                        </VisualState>
+                                        <VisualState x:Name="Pressed">
+                                            <Storyboard>
+                                                <ObjectAnimationUsingKeyFrames
+                                                    Storyboard.TargetName="ChoiceBorder"
+                                                    Storyboard.TargetProperty="Background">
+                                                    <DiscreteObjectKeyFrame
+                                                        KeyTime="0"
+                                                        Value="{ThemeResource CardBackgroundFillColorSecondaryBrush}" />
+                                                </ObjectAnimationUsingKeyFrames>
+                                            </Storyboard>
+                                        </VisualState>
+                                        <VisualState x:Name="Disabled">
+                                            <Storyboard>
+                                                <DoubleAnimation
+                                                    Storyboard.TargetName="ChoiceBorder"
+                                                    Storyboard.TargetProperty="Opacity"
+                                                    To="0.4"
+                                                    Duration="0" />
+                                            </Storyboard>
+                                        </VisualState>
+                                    </VisualStateGroup>
+                                    <VisualStateGroup x:Name="CheckStates">
+                                        <VisualState x:Name="Unchecked" />
+                                        <VisualState x:Name="Indeterminate" />
+                                        <VisualState x:Name="Checked">
+                                            <Storyboard>
+                                                <ObjectAnimationUsingKeyFrames
+                                                    Storyboard.TargetName="ChoiceBorder"
+                                                    Storyboard.TargetProperty="BorderBrush">
+                                                    <DiscreteObjectKeyFrame
+                                                        KeyTime="0"
+                                                        Value="{ThemeResource AccentFillColorDefaultBrush}" />
+                                                </ObjectAnimationUsingKeyFrames>
+                                                <ObjectAnimationUsingKeyFrames
+                                                    Storyboard.TargetName="ChoiceBorder"
+                                                    Storyboard.TargetProperty="BorderThickness">
+                                                    <DiscreteObjectKeyFrame KeyTime="0" Value="2" />
+                                                </ObjectAnimationUsingKeyFrames>
+                                            </Storyboard>
+                                        </VisualState>
+                                    </VisualStateGroup>
+                                </VisualStateManager.VisualStateGroups>
+                            </Grid>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
         </Grid.Resources>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
@@ -166,7 +248,7 @@
                                     Content="打开 Windows 设置"
                                     AutomationProperties.AutomationId="OpenLocationSettings"
                                     AutomationProperties.Name="打开 Windows 位置设置"
-                                    Click="OnOpenLocationSettings" />
+                                                                   />
                             </InfoBar.ActionButton>
                         </InfoBar>
 
@@ -195,21 +277,21 @@
                                             Content="系统定位"
                                             AutomationProperties.Name="使用系统定位"
                                             GroupName="ScheduleSource"
-                                            Checked="OnScheduleSourceChecked" />
+                                                                              />
                                         <RadioButton
                                             x:Name="CoordinatesRadio"
                                             AutomationProperties.AutomationId="CoordinatesRadio"
                                             Content="固定经纬度"
                                             AutomationProperties.Name="使用固定经纬度"
                                             GroupName="ScheduleSource"
-                                            Checked="OnScheduleSourceChecked" />
+                                                                              />
                                         <RadioButton
                                             x:Name="FixedTimeRadio"
                                             AutomationProperties.AutomationId="FixedTimeRadio"
                                             Content="固定时间"
                                             AutomationProperties.Name="使用固定时间"
                                             GroupName="ScheduleSource"
-                                            Checked="OnScheduleSourceChecked" />
+                                                                              />
                                     </StackPanel>
                                 </controls:SettingsCard>
 
@@ -217,11 +299,9 @@
                                     x:Name="SystemLocationCard"
                                     Header="Windows 定位"
                                     HorizontalContentAlignment="Stretch"
-                                    ContentAlignment="Vertical">
+                                    ContentAlignment="Vertical"
+                                    Visibility="Collapsed">
                                     <StackPanel
-                                        x:Name="SystemLocationContent"
-                                        x:Load="{x:Bind local:MainWindow.IsChecked(SystemLocationRadio.IsChecked), Mode=OneWay}"
-                                        Loaded="OnSystemLocationCardLoaded"
                                         Spacing="12">
                                         <Grid ColumnSpacing="8" RowSpacing="12">
                                             <Grid.ColumnDefinitions>
@@ -262,7 +342,7 @@
                                             AutomationProperties.Name="重新获取系统位置"
                                             HorizontalAlignment="Left"
                                             Content="重新定位"
-                                            Click="OnRefreshLocation" />
+                                                                      />
                                     </StackPanel>
                                 </controls:SettingsCard>
 
@@ -270,18 +350,17 @@
                                     x:Name="CoordinatesCard"
                                     Header="经纬度"
                                     HorizontalContentAlignment="Stretch"
-                                    ContentAlignment="Vertical">
+                                    ContentAlignment="Vertical"
+                                    Visibility="Collapsed">
                                     <StackPanel
-                                        x:Name="CoordinatesContent"
-                                        x:Load="{x:Bind local:MainWindow.IsChecked(CoordinatesRadio.IsChecked), Mode=OneWay}"
-                                        Loaded="OnCoordinatesCardLoaded"
                                         Spacing="8">
                                         <StackPanel Orientation="Horizontal" Spacing="16">
                                             <NumberBox
                                                 x:Name="Latitude"
                                                 AutomationProperties.AutomationId="Latitude"
                                                 AutomationProperties.Name="纬度"
-                                                MinWidth="135"
+                                                local:NumberBoxHelper.HideClearButton="True"
+                                                MinWidth="200"
                                                 Header="纬度"
                                                 Minimum="-90"
                                                 Maximum="90"
@@ -291,7 +370,8 @@
                                                 x:Name="Longitude"
                                                 AutomationProperties.AutomationId="Longitude"
                                                 AutomationProperties.Name="经度"
-                                                MinWidth="135"
+                                                local:NumberBoxHelper.HideClearButton="True"
+                                                MinWidth="200"
                                                 Header="经度"
                                                 Minimum="-180"
                                                 Maximum="180"
@@ -363,9 +443,8 @@
 
                                         <StackPanel
                                             x:Name="FixedTimeEditor"
-                                            x:Load="{x:Bind local:MainWindow.IsChecked(FixedTimeRadio.IsChecked), Mode=OneWay}"
-                                            Loaded="OnFixedTimeEditorLoaded"
                                             AutomationProperties.AutomationId="FixedTimeEditor"
+                                            Visibility="Collapsed"
                                             Spacing="4">
                                             <controls:SettingsCard
                                                 x:Name="SunriseTimeEditorCard"
@@ -383,7 +462,8 @@
                                                         x:Name="FixedSunriseHour"
                                                         AutomationProperties.AutomationId="FixedSunriseHour"
                                                         AutomationProperties.Name="日出小时"
-                                                        Width="120"
+                                                        local:NumberBoxHelper.HideClearButton="True"
+                                                        Width="160"
                                                         Minimum="0"
                                                         Maximum="23"
                                                         SmallChange="1"
@@ -393,7 +473,8 @@
                                                         x:Name="FixedSunriseMinute"
                                                         AutomationProperties.AutomationId="FixedSunriseMinute"
                                                         AutomationProperties.Name="日出分钟"
-                                                        Width="120"
+                                                        local:NumberBoxHelper.HideClearButton="True"
+                                                        Width="160"
                                                         Minimum="0"
                                                         Maximum="59"
                                                         SmallChange="1"
@@ -418,7 +499,8 @@
                                                         x:Name="FixedSunsetHour"
                                                         AutomationProperties.AutomationId="FixedSunsetHour"
                                                         AutomationProperties.Name="日落小时"
-                                                        Width="120"
+                                                        local:NumberBoxHelper.HideClearButton="True"
+                                                        Width="160"
                                                         Minimum="0"
                                                         Maximum="23"
                                                         SmallChange="1"
@@ -428,7 +510,8 @@
                                                         x:Name="FixedSunsetMinute"
                                                         AutomationProperties.AutomationId="FixedSunsetMinute"
                                                         AutomationProperties.Name="日落分钟"
-                                                        Width="120"
+                                                        local:NumberBoxHelper.HideClearButton="True"
+                                                        Width="160"
                                                         Minimum="0"
                                                         Maximum="59"
                                                         SmallChange="1"
@@ -465,7 +548,8 @@
                                                     x:Name="SunriseOffset"
                                                     AutomationProperties.AutomationId="SunriseOffset"
                                                     AutomationProperties.Name="日出时间偏移分钟"
-                                                    Width="120"
+                                                    local:NumberBoxHelper.HideClearButton="True"
+                                                    Width="180"
                                                     Minimum="-720"
                                                     Maximum="720"
                                                     SmallChange="1"
@@ -492,7 +576,8 @@
                                                     x:Name="SunsetOffset"
                                                     AutomationProperties.AutomationId="SunsetOffset"
                                                     AutomationProperties.Name="日落时间偏移分钟"
-                                                    Width="120"
+                                                    local:NumberBoxHelper.HideClearButton="True"
+                                                    Width="180"
                                                     Minimum="-720"
                                                     Maximum="720"
                                                     SmallChange="1"
@@ -506,6 +591,101 @@
                             </controls:SettingsExpander.Items>
                         </controls:SettingsExpander>
                     </StackPanel>
+
+                    <TextBlock
+                        Text="鼠标指针"
+                        Style="{StaticResource SectionHeaderTextBlockStyle}" />
+
+                    <controls:SettingsCard Header="自动切换鼠标指针">
+                        <controls:SettingsCard.HeaderIcon>
+                            <FontIcon Glyph="&#xE8B0;" FontSize="16" />
+                        </controls:SettingsCard.HeaderIcon>
+                        <ToggleSwitch
+                            x:Name="AutoCursor"
+                            AutomationProperties.AutomationId="AutoCursor"
+                            AutomationProperties.Name="自动切换鼠标指针"
+                            MinWidth="0"
+                            OnContent=""
+                            OffContent="" />
+                    </controls:SettingsCard>
+
+                    <controls:SettingsExpander
+                        x:Name="CursorExpander"
+                        AutomationProperties.AutomationId="CursorExpander"
+                        Header="鼠标指针样式"
+                        AutomationProperties.Name="鼠标指针样式设置"
+                        IsExpanded="True"
+                        Padding="0,0,0,8">
+                        <controls:SettingsExpander.HeaderIcon>
+                            <FontIcon Glyph="&#xE8B0;" FontSize="16" />
+                        </controls:SettingsExpander.HeaderIcon>
+                        <controls:SettingsExpander.Description>
+                            <TextBlock
+                                x:Name="CursorSummary"
+                                Style="{StaticResource BodyTextBlockStyle}"
+                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                TextWrapping="Wrap" />
+                        </controls:SettingsExpander.Description>
+                        <controls:SettingsExpander.Items>
+                            <controls:SettingsCard
+                                Header="浅色模式"
+                                ContentAlignment="Vertical"
+                                HorizontalContentAlignment="Left">
+                                <StackPanel
+                                    x:Name="LightCursorChoices"
+                                    Orientation="Horizontal"
+                                    Spacing="8" />
+                            </controls:SettingsCard>
+
+                            <controls:SettingsCard
+                                Header="深色模式"
+                                ContentAlignment="Vertical"
+                                HorizontalContentAlignment="Left">
+                                <StackPanel
+                                    x:Name="DarkCursorChoices"
+                                    Orientation="Horizontal"
+                                    Spacing="8" />
+                            </controls:SettingsCard>
+
+                            <controls:SettingsCard
+                                Header="大小"
+                                HorizontalContentAlignment="Right">
+                                <StackPanel
+                                    Orientation="Horizontal"
+                                    Spacing="12"
+                                    VerticalAlignment="Center">
+                                    <Image
+                                        x:Name="SmallCursorPreview"
+                                        Width="20"
+                                        Height="20"
+                                        Stretch="Uniform"
+                                        VerticalAlignment="Center" />
+                                    <Slider
+                                        x:Name="CursorSizeSlider"
+                                        AutomationProperties.AutomationId="CursorSizeSlider"
+                                        AutomationProperties.Name="鼠标指针大小"
+                                        Width="240"
+                                        Minimum="1"
+                                        Maximum="15"
+                                        StepFrequency="1"
+                                        Value="1" />
+                                    <Image
+                                        x:Name="LargeCursorPreview"
+                                        Width="36"
+                                        Height="36"
+                                        Stretch="Uniform"
+                                        VerticalAlignment="Center" />
+                                </StackPanel>
+                            </controls:SettingsCard>
+                        </controls:SettingsExpander.Items>
+                    </controls:SettingsExpander>
+
+                    <TextBlock
+                        Margin="0,2,0,0"
+                        Text="浅色和深色模式可分别选择白色或黑色指针，并可调整指针大小。"
+                        Style="{StaticResource BodyTextBlockStyle}"
+                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                        TextWrapping="Wrap" />
 
                     <TextBlock
                         Text="壁纸来源"
@@ -523,7 +703,6 @@
                         </controls:SettingsCard.Description>
                         <StackPanel Orientation="Horizontal" Spacing="8">
                             <Button
-                                Click="OnOpenDay"
                                 AutomationProperties.AutomationId="OpenDayFolder"
                                 AutomationProperties.Name="打开白天壁纸文件夹">
                                 <StackPanel Orientation="Horizontal" Spacing="8">
@@ -532,7 +711,6 @@
                                 </StackPanel>
                             </Button>
                             <Button
-                                Click="OnOpenNight"
                                 AutomationProperties.AutomationId="OpenNightFolder"
                                 AutomationProperties.Name="打开夜晚壁纸文件夹">
                                 <StackPanel Orientation="Horizontal" Spacing="8">

@@ -20,6 +20,7 @@ Use a test account or virtual machine for install, upgrade, uninstall, wallpaper
 
 - Confirm first launch does not change the current wallpaper or theme.
 - Enable fixed-time mode and verify transitions around the configured times.
+- Select different cursor styles and sizes for light and dark, enable cursor switching, and verify the pointer changes with the phase.
 - Check a time zone with DST on spring-forward and fall-back dates.
 - Deny Windows location access and confirm the app remains usable with fixed coordinates or fixed times.
 - Verify wallpaper and theme failures do not prevent the other action from running.

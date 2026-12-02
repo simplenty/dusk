@@ -1,5 +1,11 @@
 # Changelog
 
+## [Unreleased]
+
+- Added independent light/dark mouse cursor white/black style and size switching.
+- Fixed blank location and coordinate cards after switching schedule modes.
+- Hid the NumberBox clear button and widened numeric inputs.
+
 ## [0.1.0] - 2026-11-30
 
 - Initial public source release under the MIT license.

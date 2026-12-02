@@ -28,7 +28,7 @@ The agent keeps its configuration and runtime data under the current user's loca
 
 - **Time source:** the current local time combined with either Windows location, fixed coordinates, or fixed times.
 - **Appearance phase:** sunrise/sunset calculations and optional offsets determine the day or night phase.
-- **Actions:** the selected phase can update the wallpaper and Windows light/dark appearance independently.
+- **Actions:** the selected phase can update the wallpaper, Windows light/dark appearance, and mouse cursor style and size independently.
 - **Overrides:** choosing fixed light or fixed dark from the tray menu disables automatic mode persistently until automatic mode is selected again.
 - **Scheduling:** the background agent recalculates the next transition and uses a Windows waitable timer to wake for it.
 

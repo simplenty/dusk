@@ -23,6 +23,18 @@ public sealed class Settings
     /// <summary>When auto is on, switch the Windows light / dark theme too.</summary>
     public bool AutoApplyTheme { get; set; } = true;
 
+    /// <summary>When auto is on, switch the Windows mouse cursor style too.</summary>
+    public bool AutoApplyCursor { get; set; }
+
+    /// <summary>Pointer style used during the light phase.</summary>
+    public CursorStyle LightCursorStyle { get; set; } = CursorStyle.White;
+
+    /// <summary>Pointer style used during the dark phase.</summary>
+    public CursorStyle DarkCursorStyle { get; set; } = CursorStyle.White;
+
+    /// <summary>Windows pointer size, 1 (smallest) through 15 (largest).</summary>
+    public int CursorSize { get; set; } = 1;
+
     /// <summary>How sunrise and sunset are determined.</summary>
     public ScheduleMode ScheduleMode { get; set; } = ScheduleMode.FixedTime;
 
@@ -83,6 +95,9 @@ public sealed class Settings
         copy.SunriseOffsetMinutes = Math.Clamp(copy.SunriseOffsetMinutes, -720, 720);
         copy.SunsetOffsetMinutes = Math.Clamp(copy.SunsetOffsetMinutes, -720, 720);
         copy.SlideshowIntervalMinutes = Math.Clamp(copy.SlideshowIntervalMinutes, 1, 10080);
+        if (!Enum.IsDefined(copy.LightCursorStyle)) copy.LightCursorStyle = CursorStyle.White;
+        if (!Enum.IsDefined(copy.DarkCursorStyle)) copy.DarkCursorStyle = CursorStyle.White;
+        copy.CursorSize = Math.Clamp(copy.CursorSize, 1, 15);
 
         if (!string.Equals(copy.Pinned, "day", StringComparison.OrdinalIgnoreCase) &&
             !string.Equals(copy.Pinned, "night", StringComparison.OrdinalIgnoreCase))

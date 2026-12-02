@@ -63,8 +63,8 @@ public static class PhaseEngine
         return new PhaseResult(isDay ? "day" : "night", next);
     }
 
-    /// <summary>Applies one look. Wallpaper and theme failures are independent.</summary>
-    public static void ApplyLook(Settings settings, string phase, bool wallpaper, bool theme)
+    /// <summary>Applies one look. Wallpaper, theme, and cursor failures are independent.</summary>
+    public static void ApplyLook(Settings settings, string phase, bool wallpaper, bool theme, bool cursor)
     {
         settings = settings.Sanitized();
         phase = NormalizePhase(phase);
@@ -110,6 +110,21 @@ public static class PhaseEngine
                 Log.Warn($"theme apply failed for {phase}: {ex.Message}");
             }
         }
+
+        if (cursor)
+        {
+            try
+            {
+                var style = string.Equals(phase, "day", StringComparison.OrdinalIgnoreCase)
+                    ? settings.LightCursorStyle
+                    : settings.DarkCursorStyle;
+                Cursors.ApplyStyle(style, settings.CursorSize);
+            }
+            catch (Exception ex)
+            {
+                Log.Warn($"cursor apply failed for {phase}: {ex.Message}");
+            }
+        }
     }
 
     /// <summary>
@@ -129,7 +144,7 @@ public static class PhaseEngine
             // save or tray action passes force=true and applies the selected look.
             if (force)
             {
-                ApplyLook(settings, phase, wallpaper: true, theme: true);
+                ApplyLook(settings, phase, wallpaper: true, theme: true, cursor: settings.AutoApplyCursor);
                 state.Phase = phase;
             }
 
@@ -151,7 +166,8 @@ public static class PhaseEngine
         {
             ApplyLook(settings, result.Phase,
                 wallpaper: settings.AutoApplyWallpaper,
-                theme: settings.AutoApplyTheme);
+                theme: settings.AutoApplyTheme,
+                cursor: settings.AutoApplyCursor);
             Log.Info($"phase -> {result.Phase} (next {result.NextEventUtc:u})");
         }
 

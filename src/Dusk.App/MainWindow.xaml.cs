@@ -5,7 +5,9 @@ using Microsoft.UI.Composition.SystemBackdrops;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Media;
 using Windows.Globalization.NumberFormatting;
 using Windows.UI;
@@ -20,15 +22,9 @@ public sealed partial class MainWindow : Window
     private bool _loading = true;
     private bool _savePending;
     private bool _updatingAutoStart;
-    private bool _updatingSchedulePreview;
-    private bool _coordinatesLoaded;
-    private bool _fixedTimeLoaded;
-
-    public static bool IsChecked(bool? value) => value == true;
-
-    // x:Load codegen calls FindName on the XAML root. WinUI 3 Window does not
-    // expose that method, so route it through the root FrameworkElement.
-    public object FindName(string name) => RootLayout.FindName(name);
+    private ScheduleMode _scheduleMode = ScheduleMode.SystemLocation;
+    private bool _buildingCursorChoices;
+    private bool _cursorChoicesBuilt;
 
     public MainWindow(App app)
     {
@@ -86,52 +82,26 @@ public sealed partial class MainWindow : Window
         ModeSelector.SelectionChanged += OnSettingChanged;
         AutoWallpaper.Toggled += OnSettingChanged;
         AutoTheme.Toggled += OnSettingChanged;
+        AutoCursor.Toggled += OnSettingChanged;
         AutoStart.Toggled += OnAutoStartChanged;
         SunriseOffset.ValueChanged += OnNumberChanged;
         SunsetOffset.ValueChanged += OnNumberChanged;
-    }
-
-    private void OnSystemLocationCardLoaded(object sender, RoutedEventArgs e) =>
-        RefreshScheduleSummary();
-
-    private void OnCoordinatesCardLoaded(object sender, RoutedEventArgs e)
-    {
-        if (_coordinatesLoaded) return;
-        _coordinatesLoaded = true;
-        Latitude.Value = Settings.Latitude;
-        Longitude.Value = Settings.Longitude;
         Latitude.ValueChanged += OnNumberChanged;
         Longitude.ValueChanged += OnNumberChanged;
-        RefreshScheduleSummary();
-    }
-
-    private void OnFixedTimeEditorLoaded(object sender, RoutedEventArgs e)
-    {
-        if (_fixedTimeLoaded) return;
-        _fixedTimeLoaded = true;
-        var timeFormatter = new DecimalFormatter
-        {
-            IntegerDigits = 2,
-            FractionDigits = 0,
-            IsDecimalPointAlwaysDisplayed = false,
-            IsGrouped = false,
-            NumeralSystem = "latn"
-        };
-        FixedSunriseHour.NumberFormatter = timeFormatter;
-        FixedSunriseMinute.NumberFormatter = timeFormatter;
-        FixedSunsetHour.NumberFormatter = timeFormatter;
-        FixedSunsetMinute.NumberFormatter = timeFormatter;
-
-        _updatingSchedulePreview = true;
-        SetFixedTime(FixedSunriseHour, FixedSunriseMinute, Settings.FixedSunriseMinutes);
-        SetFixedTime(FixedSunsetHour, FixedSunsetMinute, Settings.FixedSunsetMinutes);
-        _updatingSchedulePreview = false;
-
         FixedSunriseHour.ValueChanged += OnNumberChanged;
         FixedSunriseMinute.ValueChanged += OnNumberChanged;
         FixedSunsetHour.ValueChanged += OnNumberChanged;
         FixedSunsetMinute.ValueChanged += OnNumberChanged;
-        RefreshScheduleSummary();
+        CursorSizeSlider.ValueChanged += OnCursorSizeChanged;
+
+        if (AutoCursor.IsOn)
+        {
+            // Reconcile once when the window opens. This applies the current
+            // phase's cursor immediately, even if the agent was started before
+            // the cursor setting was enabled.
+            _savePending = true;
+            _saveTimer.Start();
+        }
     }
 
     private void LayoutContent()
@@ -230,12 +200,161 @@ public sealed partial class MainWindow : Window
             : string.Equals(Settings.Pinned, "day", StringComparison.OrdinalIgnoreCase) ? 1 : 2;
         AutoWallpaper.IsOn = Settings.AutoApplyWallpaper;
         AutoTheme.IsOn = Settings.AutoApplyTheme;
+        var autoCursor = Settings.AutoApplyCursor ||
+                         Settings.LightCursorStyle == CursorStyle.Black ||
+                         Settings.DarkCursorStyle == CursorStyle.Black;
+        AutoCursor.IsOn = autoCursor;
         AutoStart.IsOn = Startup.IsEnabled;
+        _scheduleMode = Settings.ScheduleMode;
         SystemLocationRadio.IsChecked = Settings.ScheduleMode == ScheduleMode.SystemLocation;
         CoordinatesRadio.IsChecked = Settings.ScheduleMode == ScheduleMode.Coordinates;
         FixedTimeRadio.IsChecked = Settings.ScheduleMode == ScheduleMode.FixedTime;
         SunriseOffset.Value = Settings.SunriseOffsetMinutes;
         SunsetOffset.Value = Settings.SunsetOffsetMinutes;
+        InitializeScheduleEditors();
+        BuildCursorChoices();
+    }
+
+    private void InitializeScheduleEditors()
+    {
+        Latitude.Value = Settings.Latitude;
+        Longitude.Value = Settings.Longitude;
+
+        var timeFormatter = new DecimalFormatter
+        {
+            IntegerDigits = 2,
+            FractionDigits = 0,
+            IsDecimalPointAlwaysDisplayed = false,
+            IsGrouped = false,
+            NumeralSystem = "latn"
+        };
+        FixedSunriseHour.NumberFormatter = timeFormatter;
+        FixedSunriseMinute.NumberFormatter = timeFormatter;
+        FixedSunsetHour.NumberFormatter = timeFormatter;
+        FixedSunsetMinute.NumberFormatter = timeFormatter;
+
+        SetFixedTime(FixedSunriseHour, FixedSunriseMinute, Settings.FixedSunriseMinutes);
+        SetFixedTime(FixedSunsetHour, FixedSunsetMinute, Settings.FixedSunsetMinutes);
+    }
+
+    private static readonly CursorStyle[] CursorStyles =
+    [
+        CursorStyle.White,
+        CursorStyle.Black
+    ];
+
+    private void BuildCursorChoices()
+    {
+        if (_cursorChoicesBuilt) return;
+
+        _cursorChoicesBuilt = true;
+        _buildingCursorChoices = true;
+        try
+        {
+            foreach (var style in CursorStyles)
+            {
+                AddCursorChoice(LightCursorChoices, light: true, style);
+                AddCursorChoice(DarkCursorChoices, light: false, style);
+            }
+
+            SelectCursorChoice(LightCursorChoices, Settings.LightCursorStyle);
+            SelectCursorChoice(DarkCursorChoices, Settings.DarkCursorStyle);
+            CursorSizeSlider.Value = Math.Clamp(Settings.CursorSize, 1, 15);
+            SmallCursorPreview.Source = CursorPreview.Load(CursorStyle.White, 20);
+            LargeCursorPreview.Source = CursorPreview.Load(CursorStyle.White, 36);
+        }
+        finally
+        {
+            _buildingCursorChoices = false;
+        }
+
+        RefreshCursorSummary();
+    }
+
+    private void AddCursorChoice(StackPanel row, bool light, CursorStyle style)
+    {
+        var preview = CursorPreview.Load(style, 56);
+        FrameworkElement content = preview is not null
+            ? new Image
+            {
+                Source = preview,
+                Width = 56,
+                Height = 56,
+                Stretch = Stretch.Uniform
+            }
+            : new TextBlock
+            {
+                Text = CursorStyleName(style),
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+
+        if (!RootLayout.Resources.TryGetValue("CursorChoiceRadioStyle", out var value) ||
+            value is not Style radioStyle)
+        {
+            return;
+        }
+
+        var radio = new RadioButton
+        {
+            Style = radioStyle,
+            GroupName = light ? "LightCursorStyle" : "DarkCursorStyle",
+            Tag = style,
+            Content = content
+        };
+        var mode = light ? "浅色" : "深色";
+        AutomationProperties.SetName(radio, $"{mode}模式：{CursorStyleName(style)}");
+        AutomationProperties.SetAutomationId(radio,
+            $"{(light ? "LightCursor" : "DarkCursor")}_{style}");
+        ToolTipService.SetToolTip(radio, CursorStyleName(style));
+        radio.Checked += OnCursorChoiceChecked;
+        row.Children.Add(radio);
+    }
+
+    private static void SelectCursorChoice(StackPanel row, CursorStyle style)
+    {
+        foreach (var radio in row.Children.OfType<RadioButton>())
+        {
+            if (radio.Tag is CursorStyle candidate && candidate == style)
+            {
+                radio.IsChecked = true;
+                return;
+            }
+        }
+    }
+
+    private static CursorStyle SelectedCursorStyle(StackPanel row) =>
+        row.Children.OfType<RadioButton>()
+            .FirstOrDefault(radio => radio.IsChecked == true)?.Tag is CursorStyle style
+            ? style
+            : CursorStyle.White;
+
+    private static string CursorStyleName(CursorStyle style) =>
+        style == CursorStyle.Black ? "黑色" : "白色";
+
+    private void RefreshCursorSummary()
+    {
+        if (!_cursorChoicesBuilt) return;
+
+        var prefix = AutoCursor.IsOn ? string.Empty : "自动切换已关闭 · ";
+        CursorSummary.Text = $"{prefix}浅色：{CursorStyleName(SelectedCursorStyle(LightCursorChoices))} · " +
+                             $"深色：{CursorStyleName(SelectedCursorStyle(DarkCursorChoices))} · " +
+                             $"大小 {Math.Round(CursorSizeSlider.Value)}";
+    }
+
+    private void OnCursorChoiceChecked(object sender, RoutedEventArgs e)
+    {
+        if (_loading || _buildingCursorChoices) return;
+
+        AutoCursor.IsOn = true;
+        OnSettingChanged(sender, e);
+    }
+
+    private void OnCursorSizeChanged(object sender, RangeBaseValueChangedEventArgs e)
+    {
+        if (_loading) return;
+
+        OnSettingChanged(sender, new RoutedEventArgs());
     }
 
     public void RefreshStatus()
@@ -261,34 +380,32 @@ public sealed partial class MainWindow : Window
         AutoSettings.Visibility = automatic ? Visibility.Visible : Visibility.Collapsed;
     }
 
-    private ScheduleMode SelectedScheduleMode
-    {
-        get
-        {
-            if (SystemLocationRadio.IsChecked == true) return ScheduleMode.SystemLocation;
-            if (FixedTimeRadio.IsChecked == true) return ScheduleMode.FixedTime;
-            return ScheduleMode.Coordinates;
-        }
-    }
+    private ScheduleMode SelectedScheduleMode => _scheduleMode;
 
     private void UpdateSchedulePresentation()
     {
         var mode = SelectedScheduleMode;
         var systemLocation = mode == ScheduleMode.SystemLocation;
-        LocationWarningInfoBar.Visibility = systemLocation ? Visibility.Visible : Visibility.Collapsed;
-        OffsetsCard.Visibility = mode == ScheduleMode.FixedTime ? Visibility.Collapsed : Visibility.Visible;
+
+        // Keep the editors alive and only change visibility. x:Load used to
+        // tear these subtrees down and could leave blank cards after switching
+        // modes repeatedly.
+        SystemLocationCard.Visibility = ToVisibility(systemLocation);
+        CoordinatesCard.Visibility = ToVisibility(mode == ScheduleMode.Coordinates);
+        FixedTimeEditor.Visibility = ToVisibility(mode == ScheduleMode.FixedTime);
+        OffsetsCard.Visibility = ToVisibility(mode != ScheduleMode.FixedTime);
+        LocationWarningInfoBar.Visibility = ToVisibility(systemLocation);
         RefreshScheduleSummary();
     }
+
+    private static Visibility ToVisibility(bool visible) =>
+        visible ? Visibility.Visible : Visibility.Collapsed;
 
     internal void RefreshScheduleSummary()
     {
         var mode = SelectedScheduleMode;
-        var latitude = Latitude is { } latitudeBox && !double.IsNaN(latitudeBox.Value)
-            ? latitudeBox.Value
-            : Settings.Latitude;
-        var longitude = Longitude is { } longitudeBox && !double.IsNaN(longitudeBox.Value)
-            ? longitudeBox.Value
-            : Settings.Longitude;
+        var latitude = double.IsNaN(Latitude.Value) ? Settings.Latitude : Latitude.Value;
+        var longitude = double.IsNaN(Longitude.Value) ? Settings.Longitude : Longitude.Value;
         LocationSummary.Text = mode switch
         {
             ScheduleMode.SystemLocation => Settings.HasSystemLocation
@@ -302,19 +419,14 @@ public sealed partial class MainWindow : Window
                  $"{FormatCoordinate(longitude, "E", "W")}"
         };
 
-        if (SystemLocationStatus is { } status)
-        {
-            status.Text = Settings.HasSystemLocation
-                ? $"{FormatCoordinate(Settings.SystemLatitude!.Value, "N", "S")} · " +
-                  $"{FormatCoordinate(Settings.SystemLongitude!.Value, "E", "W")}"
-                : "尚未获取系统位置，请确认 Windows 位置服务已开启。";
-        }
-        if (SystemLocationNextUpdateText is { } nextUpdate)
-        {
-            nextUpdate.Text = Settings.SystemLocationUpdatedUtc is { } updated
-                ? $"更新于 {TimeZoneInfo.ConvertTime(updated, Settings.ResolveTimeZone()):M月d日 HH:mm} · 每 24 小时刷新"
-                : "尚未更新";
-        }
+        SystemLocationStatus.Text = Settings.HasSystemLocation
+            ? $"{FormatCoordinate(Settings.SystemLatitude!.Value, "N", "S")} · " +
+              $"{FormatCoordinate(Settings.SystemLongitude!.Value, "E", "W")}"
+            : "尚未获取系统位置，请确认 Windows 位置服务已开启。";
+
+        SystemLocationNextUpdateText.Text = Settings.SystemLocationUpdatedUtc is { } updated
+            ? $"更新于 {TimeZoneInfo.ConvertTime(updated, Settings.ResolveTimeZone()):M月d日 HH:mm} · 每 24 小时刷新"
+            : "尚未更新";
 
         LocationWarningInfoBar.IsOpen = mode == ScheduleMode.SystemLocation && !Settings.HasSystemLocation;
         UpdateScheduleTimes();
@@ -322,63 +434,43 @@ public sealed partial class MainWindow : Window
 
     private void UpdateScheduleTimes()
     {
-        _updatingSchedulePreview = true;
-        try
+        var mode = SelectedScheduleMode;
+        if (mode == ScheduleMode.FixedTime)
         {
-            var mode = SelectedScheduleMode;
-            if (mode == ScheduleMode.FixedTime)
+            ScheduleTimePreview.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        ScheduleTimePreview.Visibility = Visibility.Visible;
+
+        double latitude;
+        double longitude;
+        if (mode == ScheduleMode.SystemLocation)
+        {
+            if (!Settings.HasSystemLocation)
             {
-                ScheduleTimePreview.Visibility = Visibility.Collapsed;
-                if (FixedSunriseHour is { } sunriseHourControl) sunriseHourControl.IsEnabled = true;
-                if (FixedSunriseMinute is { } sunriseMinuteControl) sunriseMinuteControl.IsEnabled = true;
-                if (FixedSunsetHour is { } sunsetHourControl) sunsetHourControl.IsEnabled = true;
-                if (FixedSunsetMinute is { } sunsetMinuteControl) sunsetMinuteControl.IsEnabled = true;
+                SetPreviewTimeText(SunrisePreviewText, null);
+                SetPreviewTimeText(SunsetPreviewText, null);
                 return;
             }
 
-            ScheduleTimePreview.Visibility = Visibility.Visible;
-            if (FixedSunriseHour is { } fixedSunriseHourControl) fixedSunriseHourControl.IsEnabled = false;
-            if (FixedSunriseMinute is { } fixedSunriseMinuteControl) fixedSunriseMinuteControl.IsEnabled = false;
-            if (FixedSunsetHour is { } fixedSunsetHourControl) fixedSunsetHourControl.IsEnabled = false;
-            if (FixedSunsetMinute is { } fixedSunsetMinuteControl) fixedSunsetMinuteControl.IsEnabled = false;
-
-            double latitude;
-            double longitude;
-            if (mode == ScheduleMode.SystemLocation)
-            {
-                if (!Settings.HasSystemLocation)
-                {
-                    SetPreviewTimeText(SunrisePreviewText, null);
-                    SetPreviewTimeText(SunsetPreviewText, null);
-                    return;
-                }
-
-                latitude = Settings.SystemLatitude!.Value;
-                longitude = Settings.SystemLongitude!.Value;
-            }
-            else
-            {
-                latitude = Latitude is { } latitudeBox && !double.IsNaN(latitudeBox.Value)
-                    ? latitudeBox.Value
-                    : Settings.Latitude;
-                longitude = Longitude is { } longitudeBox && !double.IsNaN(longitudeBox.Value)
-                    ? longitudeBox.Value
-                    : Settings.Longitude;
-            }
-
-            var timeZone = Settings.ResolveTimeZone();
-            var today = DateOnly.FromDateTime(
-                TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, timeZone).DateTime);
-            var solar = Solar.Compute(today, latitude, longitude);
-            SetPreviewTimeText(SunrisePreviewText,
-                ToTimeOfDay(solar.SunriseUtc, Settings.SunriseOffsetMinutes, timeZone));
-            SetPreviewTimeText(SunsetPreviewText,
-                ToTimeOfDay(solar.SunsetUtc, Settings.SunsetOffsetMinutes, timeZone));
+            latitude = Settings.SystemLatitude!.Value;
+            longitude = Settings.SystemLongitude!.Value;
         }
-        finally
+        else
         {
-            _updatingSchedulePreview = false;
+            latitude = double.IsNaN(Latitude.Value) ? Settings.Latitude : Latitude.Value;
+            longitude = double.IsNaN(Longitude.Value) ? Settings.Longitude : Longitude.Value;
         }
+
+        var timeZone = Settings.ResolveTimeZone();
+        var today = DateOnly.FromDateTime(
+            TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, timeZone).DateTime);
+        var solar = Solar.Compute(today, latitude, longitude);
+        SetPreviewTimeText(SunrisePreviewText,
+            ToTimeOfDay(solar.SunriseUtc, Settings.SunriseOffsetMinutes, timeZone));
+        SetPreviewTimeText(SunsetPreviewText,
+            ToTimeOfDay(solar.SunsetUtc, Settings.SunsetOffsetMinutes, timeZone));
     }
 
     private static TimeSpan? ToTimeOfDay(DateTimeOffset? utc, int offsetMinutes, TimeZoneInfo timeZone) =>
@@ -399,13 +491,21 @@ public sealed partial class MainWindow : Window
     {
         if (_loading) return;
 
+        // Use the radio that raised the event instead of reading all three
+        // controls: during a group change the previously selected radio may
+        // still be checked for the duration of this callback.
+        _scheduleMode = ReferenceEquals(sender, SystemLocationRadio)
+            ? ScheduleMode.SystemLocation
+            : ReferenceEquals(sender, FixedTimeRadio)
+                ? ScheduleMode.FixedTime
+                : ScheduleMode.Coordinates;
         OnSettingChanged(sender, e);
     }
 
-    private static string FormatSelectedTime(NumberBox? hour, NumberBox? minute, int fallbackMinutes)
+    private static string FormatSelectedTime(NumberBox hour, NumberBox minute, int fallbackMinutes)
     {
-        var hourValue = hour is null || double.IsNaN(hour.Value) ? fallbackMinutes / 60 : (int)hour.Value;
-        var minuteValue = minute is null || double.IsNaN(minute.Value) ? fallbackMinutes % 60 : (int)minute.Value;
+        var hourValue = double.IsNaN(hour.Value) ? fallbackMinutes / 60 : (int)hour.Value;
+        var minuteValue = double.IsNaN(minute.Value) ? fallbackMinutes % 60 : (int)minute.Value;
         return $"{hourValue:00}:{minuteValue:00}";
     }
 
@@ -434,17 +534,14 @@ public sealed partial class MainWindow : Window
         }
     }
 
-    private void OnNumberChanged(NumberBox sender, NumberBoxValueChangedEventArgs args)
-    {
-        if (_updatingSchedulePreview) return;
+    private void OnNumberChanged(NumberBox sender, NumberBoxValueChangedEventArgs args) =>
         OnSettingChanged(sender, new RoutedEventArgs());
-    }
 
     private async void OnRefreshLocation(object sender, RoutedEventArgs e)
     {
-        if (RefreshLocationButton is { } initialRefreshButton) initialRefreshButton.IsEnabled = false;
+        RefreshLocationButton.IsEnabled = false;
         LocationWarningInfoBar.IsOpen = false;
-        if (SystemLocationStatus is { } initialStatus) initialStatus.Text = "正在获取系统位置…";
+        SystemLocationStatus.Text = "正在获取系统位置…";
         try
         {
             await _app.RefreshSystemLocationAsync(force: true);
@@ -455,13 +552,13 @@ public sealed partial class MainWindow : Window
         catch (Exception ex)
         {
             Log.Error("location refresh failed: " + ex);
-            if (SystemLocationStatus is { } errorStatus) errorStatus.Text = ex.Message;
+            SystemLocationStatus.Text = ex.Message;
             LocationWarningInfoBar.Message = ex.Message;
             LocationWarningInfoBar.IsOpen = true;
         }
         finally
         {
-            if (RefreshLocationButton is { } finalRefreshButton) finalRefreshButton.IsEnabled = true;
+            RefreshLocationButton.IsEnabled = true;
         }
     }
 
@@ -478,7 +575,7 @@ public sealed partial class MainWindow : Window
         catch (Exception ex)
         {
             Log.Error("location refresh failed: " + ex);
-            if (SystemLocationStatus is { } status) status.Text = ex.Message;
+            SystemLocationStatus.Text = ex.Message;
             LocationWarningInfoBar.Message = ex.Message;
             LocationWarningInfoBar.IsOpen = true;
         }
@@ -524,6 +621,7 @@ public sealed partial class MainWindow : Window
         HideError();
         UpdateModePresentation();
         UpdateSchedulePresentation();
+        RefreshCursorSummary();
         _savePending = true;
         _saveTimer.Stop();
         _saveTimer.Start();
@@ -541,78 +639,62 @@ public sealed partial class MainWindow : Window
 
         if (scheduleMode == ScheduleMode.Coordinates)
         {
-            if (Latitude is { } latitudeBox && Longitude is { } longitudeBox)
+            var latitudeValue = Latitude.Value;
+            var longitudeValue = Longitude.Value;
+            if (double.IsNaN(latitudeValue) || latitudeValue < -90 || latitudeValue > 90)
             {
-                latitude = latitudeBox.Value;
-                longitude = longitudeBox.Value;
-                if (double.IsNaN(latitude.Value) || latitude < -90 || latitude > 90)
-                {
-                    ShowError("纬度应为 -90 到 90 之间的数值");
-                    latitudeBox.Focus(FocusState.Programmatic);
-                    return false;
-                }
+                ShowError("纬度应为 -90 到 90 之间的数值");
+                Latitude.Focus(FocusState.Programmatic);
+                return false;
+            }
 
-                if (double.IsNaN(longitude.Value) || longitude < -180 || longitude > 180)
-                {
-                    ShowError("经度应为 -180 到 180 之间的数值");
-                    longitudeBox.Focus(FocusState.Programmatic);
-                    return false;
-                }
-            }
-            else
+            if (double.IsNaN(longitudeValue) || longitudeValue < -180 || longitudeValue > 180)
             {
-                latitude = Settings.Latitude;
-                longitude = Settings.Longitude;
+                ShowError("经度应为 -180 到 180 之间的数值");
+                Longitude.Focus(FocusState.Programmatic);
+                return false;
             }
+
+            latitude = latitudeValue;
+            longitude = longitudeValue;
         }
 
         if (scheduleMode == ScheduleMode.FixedTime)
         {
-            if (FixedSunriseHour is { } sunriseHourBox &&
-                FixedSunriseMinute is { } sunriseMinuteBox &&
-                FixedSunsetHour is { } sunsetHourBox &&
-                FixedSunsetMinute is { } sunsetMinuteBox)
+            var sunriseHour = FixedSunriseHour.Value;
+            var sunriseMinute = FixedSunriseMinute.Value;
+            if (double.IsNaN(sunriseHour) || sunriseHour < 0 || sunriseHour > 23)
             {
-                var sunriseHour = sunriseHourBox.Value;
-                var sunriseMinute = sunriseMinuteBox.Value;
-                if (double.IsNaN(sunriseHour) || sunriseHour < 0 || sunriseHour > 23)
-                {
-                    ShowError("日出小时应为 0 到 23");
-                    sunriseHourBox.Focus(FocusState.Programmatic);
-                    return false;
-                }
-
-                if (double.IsNaN(sunriseMinute) || sunriseMinute < 0 || sunriseMinute > 59)
-                {
-                    ShowError("日出分钟应为 0 到 59");
-                    sunriseMinuteBox.Focus(FocusState.Programmatic);
-                    return false;
-                }
-
-                var sunsetHour = sunsetHourBox.Value;
-                var sunsetMinute = sunsetMinuteBox.Value;
-                if (double.IsNaN(sunsetHour) || sunsetHour < 0 || sunsetHour > 23)
-                {
-                    ShowError("日落小时应为 0 到 23");
-                    sunsetHourBox.Focus(FocusState.Programmatic);
-                    return false;
-                }
-
-                if (double.IsNaN(sunsetMinute) || sunsetMinute < 0 || sunsetMinute > 59)
-                {
-                    ShowError("日落分钟应为 0 到 59");
-                    sunsetMinuteBox.Focus(FocusState.Programmatic);
-                    return false;
-                }
-
-                fixedSunrise = (int)Math.Round(sunriseHour) * 60 + (int)Math.Round(sunriseMinute);
-                fixedSunset = (int)Math.Round(sunsetHour) * 60 + (int)Math.Round(sunsetMinute);
+                ShowError("日出小时应为 0 到 23");
+                FixedSunriseHour.Focus(FocusState.Programmatic);
+                return false;
             }
-            else
+
+            if (double.IsNaN(sunriseMinute) || sunriseMinute < 0 || sunriseMinute > 59)
             {
-                fixedSunrise = Settings.FixedSunriseMinutes;
-                fixedSunset = Settings.FixedSunsetMinutes;
+                ShowError("日出分钟应为 0 到 59");
+                FixedSunriseMinute.Focus(FocusState.Programmatic);
+                return false;
             }
+
+            var sunsetHour = FixedSunsetHour.Value;
+            var sunsetMinute = FixedSunsetMinute.Value;
+            if (double.IsNaN(sunsetHour) || sunsetHour < 0 || sunsetHour > 23)
+            {
+                ShowError("日落小时应为 0 到 23");
+                FixedSunsetHour.Focus(FocusState.Programmatic);
+                return false;
+            }
+
+            if (double.IsNaN(sunsetMinute) || sunsetMinute < 0 || sunsetMinute > 59)
+            {
+                ShowError("日落分钟应为 0 到 59");
+                FixedSunsetMinute.Focus(FocusState.Programmatic);
+                return false;
+            }
+
+            fixedSunrise = (int)Math.Round(sunriseHour) * 60 + (int)Math.Round(sunriseMinute);
+            fixedSunset = (int)Math.Round(sunsetHour) * 60 + (int)Math.Round(sunsetMinute);
         }
         else
         {
@@ -643,6 +725,13 @@ public sealed partial class MainWindow : Window
         Settings.ScheduleMode = scheduleMode;
         Settings.AutoApplyWallpaper = AutoWallpaper.IsOn;
         Settings.AutoApplyTheme = AutoTheme.IsOn;
+        Settings.AutoApplyCursor = AutoCursor.IsOn;
+        if (_cursorChoicesBuilt)
+        {
+            Settings.LightCursorStyle = SelectedCursorStyle(LightCursorChoices);
+            Settings.DarkCursorStyle = SelectedCursorStyle(DarkCursorChoices);
+            Settings.CursorSize = (int)Math.Round(CursorSizeSlider.Value);
+        }
 
         if (latitude is { } lat && longitude is { } lon)
         {
